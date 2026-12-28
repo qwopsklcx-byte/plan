@@ -9,7 +9,7 @@
 :root{--bg:#f6f8fa;--ink:#17202b;--mute:#6c7785;--line:#dde3ea;--ac:#2450d6;--on:#fff}
 @media(prefers-color-scheme:dark){:root{--bg:#10151c;--ink:#e8edf3;--mute:#8d99a8;--line:#27313d;--ac:#7b9cff;--on:#0e1630}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 18px calc(90px + env(safe-area-inset-bottom))}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 18px calc(140px + env(safe-area-inset-bottom))}
 main{max-width:560px;margin:auto}
 button,input{font:inherit;color:inherit}
 button{background:none;border:0;padding:10px;cursor:pointer}
@@ -34,16 +34,16 @@ h2.today{color:var(--ac)}
 .grid button.today{color:var(--ac);font-weight:700}
 .grid button.sel{background:var(--ac);color:var(--on)}
 .grid i{display:block;height:6px;font-style:normal;font-size:20px;line-height:4px}
-form{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;background:var(--bg);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+form{flex-wrap:wrap;position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;background:var(--bg);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
 form input{background:transparent;border:1px solid var(--line);border-radius:10px;padding:9px;min-width:0}
-#text{flex:1}#at{width:92px}
+#text{flex:1 1 100%}#pr,#at{flex:1;height:44px}#pr{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px}form #cancel{background:none;color:var(--mute)}.row b{color:var(--ac);min-width:14px}.row span{cursor:pointer}
 form button{background:var(--ac);color:var(--on);border-radius:10px;width:46px}
 footer{margin-top:30px;text-align:center;color:var(--mute);font-size:14px}
 </style></head><body><main>
 <nav></nav><header></header><div id="view"></div>
 <footer><button id="save">Сохранить копию</button><button id="load">Восстановить</button><input id="file" type="file" accept=".json" hidden></footer>
 </main>
-<form><input id="text" placeholder="Что сделать?" autocomplete="off" aria-label="Дело"><input id="at" type="time" aria-label="Время"><button aria-label="Добавить">＋</button></form>
+<form><input id="text" placeholder="Что сделать?" autocomplete="off" aria-label="Дело"><select id="pr" aria-label="Важность"><option value="">Без пометки</option><option>А</option><option>Б</option><option>В</option><option>Г</option></select><input id="at" type="time" aria-label="Время"><button type="button" id="cancel" aria-label="Отменить" hidden>✕</button><button id="ok" aria-label="Сохранить">＋</button></form>
 <script>
 const $=s=>document.querySelector(s),KEY='plan.tasks';
 let tasks=[];try{tasks=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
@@ -54,15 +54,17 @@ const fmt=(d,o)=>d.toLocaleDateString('ru-RU',o);
 const cap=s=>s[0].toUpperCase()+s.slice(1);
 let mode='day',cur=new Date();
 function el(tag,props,...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
-const of=d=>tasks.filter(t=>t.d===iso(d)).sort((a,b)=>(a.at||'99').localeCompare(b.at||'99'));
+const of=d=>tasks.filter(t=>t.d===iso(d)).sort((a,b)=>(a.p||'Я').localeCompare(b.p||'Я','ru')||(a.at||'99').localeCompare(b.at||'99'));
 function list(d){
  const items=of(d);
  if(!items.length)return [el('p',{className:'empty',textContent:'Пока пусто'})];
  return items.map(t=>el('div',{className:'row'+(t.done?' done':'')},
   el('input',{type:'checkbox',checked:t.done,ariaLabel:'Готово',onchange:()=>{t.done=!t.done;store();draw()}}),
-  el('time',{textContent:t.at||''}),el('span',{textContent:t.text}),
-  el('button',{className:'del',textContent:'✕',ariaLabel:'Удалить',onclick:()=>{if(confirm('Удалить «'+t.text+'»?')){tasks=tasks.filter(x=>x!==t);store();draw()}}})));
+  el('time',{textContent:t.at||''}),el('b',{textContent:t.p||''}),el('span',{textContent:t.text,onclick:()=>edit(t)}),
+  el('button',{className:'del',textContent:'✕',ariaLabel:'Удалить',onclick:()=>{if(confirm('Удалить «'+t.text+'»?')){tasks=tasks.filter(x=>x!==t);if(editing===t)edit(null);store();draw()}}})));
 }
+let editing=null;
+function edit(t){editing=t;$('#text').value=t?t.text:'';$('#at').value=t?t.at:'';$('#pr').value=t&&t.p||'';$('#ok').textContent=t?'✓':'＋';$('#cancel').hidden=!t;if(t)$('#text').focus()}
 function shift(n){
  if(mode==='month'){const y=cur.getFullYear(),m=cur.getMonth()+n;cur=new Date(y,m,Math.min(cur.getDate(),new Date(y,m+1,0).getDate()))}
  else cur=add(cur,mode==='week'?n*7:n);
@@ -92,7 +94,10 @@ function draw(){
  $('#view').replaceChildren(...out);
 }
 $('form').onsubmit=e=>{e.preventDefault();const text=$('#text').value.trim();if(!text)return;
- tasks.push({d:iso(cur),at:$('#at').value,text,done:false});store();$('#text').value='';$('#at').value='';draw()};
+ const v={at:$('#at').value,p:$('#pr').value,text};
+ if(editing)Object.assign(editing,v);else tasks.push({d:iso(cur),done:false,...v});
+ store();edit(null);draw()};
+$('#cancel').onclick=()=>edit(null);
 $('#save').onclick=async()=>{
  const f=new File([JSON.stringify(tasks)],'plan-copy.json',{type:'application/json'});
  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}return}
@@ -101,7 +106,7 @@ $('#load').onclick=()=>$('#file').click();
 $('#file').onchange=async e=>{try{
  const x=JSON.parse(await e.target.files[0].text());
  if(!Array.isArray(x)||!x.every(t=>t&&typeof t.d==='string'&&typeof t.text==='string'))throw 0;
- if(confirm('Заменить все дела копией?')){tasks=x;store();draw()}
+ if(confirm('Заменить все дела копией?')){tasks=x;edit(null);store();draw()}
 }catch(err){alert('Это не файл копии')}e.target.value=''};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)draw()});
 draw();
